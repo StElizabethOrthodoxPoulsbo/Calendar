@@ -211,7 +211,7 @@ def write_parish_pdf(
     events: list["Event"], output: Path, start: date, zone: ZoneInfo,
     title: str, config: Presentation,
 ) -> None:
-    """Keep worship/annotations on calendar pages; overflow only community events."""
+    """Fit the month on one grid when readable; overflow only community events."""
     from . import Event, clock, event_label, local_datetime
 
     width, height = landscape(letter)
@@ -227,10 +227,6 @@ def write_parish_pdf(
     body = ParagraphStyle(
         "Grid", fontName="Times-Roman", fontSize=config.font_size,
         leading=config.font_size,
-    )
-    heading = ParagraphStyle("Heading", parent=body, alignment=TA_RIGHT)
-    annotation = ParagraphStyle(
-        "Annotation", parent=heading, fontSize=8, leading=9,
     )
     high_feast_notes = [note for note in config.notes if note.kind == "high-feast"]
     overflow: dict[date, list[Event]] = {}
@@ -254,7 +250,7 @@ def write_parish_pdf(
     def compact_clock(value):
         return clock(value).replace(":00", "").replace(" ", "").lower()
 
-    def make_cell(day):
+    def make_cell(day, grid_body, heading, annotation):
         outside = day.month != start.month
         ink = colors.HexColor("#737d82") if outside else colors.black
         notes = [note for note in config.notes if note.day == day]
@@ -290,7 +286,7 @@ def write_parish_pdf(
                 and _is_high_feast_event(event, notes)
             ):
                 continue
-            style = body
+            style = grid_body
             if isinstance(event.start, datetime):
                 local = Event(
                     local_datetime(event.start, zone), local_datetime(event.end, zone),
@@ -334,6 +330,16 @@ def write_parish_pdf(
             max(top_offset(cell) + sum(entry.height + 1 for entry in cell.required)
                 + 5 + (marker_space if cell.community else 0) for cell in cells),
         )
+
+    def measure_weeks(font_size):
+        grid_body = ParagraphStyle("Grid", parent=body, fontSize=font_size, leading=font_size)
+        heading = ParagraphStyle("Heading", parent=grid_body, alignment=TA_RIGHT)
+        annotation = ParagraphStyle("Annotation", parent=heading, fontSize=8, leading=9)
+        measured = []
+        for week in weeks:
+            cells = [make_cell(day, grid_body, heading, annotation) for day in week]
+            measured.append((cells, minimum_height(cells)))
+        return measured
 
     def place_week(cells, row_height, pending, first=True):
         placed = []
@@ -416,9 +422,19 @@ def write_parish_pdf(
         regular_weeks.clear()
         regular_heights.clear()
 
-    for week in weeks:
-        cells = [make_cell(day) for day in week]
-        required_height = minimum_height(cells)
+    measured = measure_weeks(config.font_size)
+    if sum(row_height for _, row_height in measured) > grid_height:
+        # Rewrap before placing any community events, and keep the configured
+        # size for the paginated fallback if even 8-point text does not fit.
+        font_size = config.font_size
+        while font_size > 8:
+            font_size = max(8, font_size - 0.25)
+            compact = measure_weeks(font_size)
+            if sum(row_height for _, row_height in compact) <= grid_height:
+                measured = compact
+                break
+
+    for cells, required_height in measured:
         if required_height > grid_height:
             finish_regular_page()
             pending = [cell.required for cell in cells]

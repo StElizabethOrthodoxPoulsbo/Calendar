@@ -179,6 +179,40 @@ class PlacementTests(unittest.TestCase):
             for index in range(40):
                 self.assertEqual(main.count(f"Service{index:03d}"), 1)
 
+    def test_busy_six_week_month_keeps_final_week_on_the_month_grid(self):
+        first_sunday = date(2026, 12, 27)
+        sundays = [first_sunday + timedelta(weeks=index) for index in range(6)]
+        services = []
+        for week, day in enumerate(sundays):
+            for hour in range(7, 12):
+                start = datetime(day.year, day.month, day.day, hour, tzinfo=ZONE)
+                services.append(Event(start, start + timedelta(hours=1),
+                                      f"Matins W{week}S{hour}", ""))
+        last_sunday = sundays[-1]
+        next_day = last_sunday + timedelta(days=1)
+        events = services + [
+            Event(last_sunday, next_day,
+                  "Community OverflowMarker " + "Long community detail " * 20, ""),
+            Event(next_day, next_day + timedelta(days=1), "Great Vespers NextWeek", ""),
+        ]
+
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / "calendar.pdf"
+            write_pdf(events, output, date(2027, 1, 1), ZONE, "Parish",
+                      Presentation(template="parish"))
+            pdf = PdfReader(output)
+            self.assertEqual([tuple(page.mediabox) for page in pdf.pages],
+                             [(0, 0, 792, 612), (0, 0, 612, 792)])
+            main, appendix = surfaces(pdf)
+            for service in services:
+                self.assertIn(service.summary, main)
+                self.assertNotIn(service.summary, appendix)
+            self.assertIn("February 1", main)
+            self.assertIn("Great Vespers NextWeek", main)
+            self.assertIn("1 event(s) in appendix", main)
+            self.assertNotIn("OverflowMarker", main)
+            self.assertEqual(appendix.count("OverflowMarker"), 1)
+
     def test_very_long_required_entry_splits_only_across_calendar_pages(self):
         service = event("Great Vespers LongServiceMarker",
                         location="Service details " * 400 + "ENDDETAILS")
