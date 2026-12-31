@@ -84,11 +84,12 @@ community occurrences are either on the calendar or listed once in the
 appendix with their full date range, not on both surfaces. A long optional entry
 does not block a later, smaller community entry that fits.
 
-Calendar rows expand to fit required content at the configured font size.
-If necessary, the month uses additional landscape **calendar pages**, with
-dated calendar continuation cells for exceptionally long services. Worship
-and high-feast/fasting information never spill into the community appendix,
-and content is never silently dropped. Event text retains the configured size.
+Calendar rows grow to fit required content. If the full month would not fit
+on one landscape page at the configured event font size, the grid tries
+slightly smaller text, down to 8 points. Exceptionally dense months that
+still cannot fit use additional landscape **calendar pages** at the configured
+size, with dated continuation cells for exceptionally long services. Worship
+and high-feast/fasting information never spill into the community appendix.
 Timed events retain their local start/end times and locations.
 
 The original publication uses Garamond and Perpetua. The portable template uses
